@@ -88,6 +88,7 @@ funcs=(
     "block_index BlockIndex::lemma_block_size_range_start_mono_same_fl"
 
     # ========== bits ==========
+    "bits bit_scan_forward"
     "bits lemma_pow2_values"
     "bits lemma_log2_values"
     "bits lemma_round_down_pow2"

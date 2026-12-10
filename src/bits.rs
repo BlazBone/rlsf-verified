@@ -1365,22 +1365,29 @@ pub fn bit_scan_forward(b: usize, start: u32) -> (r: u32)
         r < usize::BITS ==> nth_bit!(b, r as usize),
         r == usize::BITS ==> forall|i: usize| start as usize <= i < usize::BITS ==> !nth_bit!(b, i),
 {
-    let mut i = start;
-    while i < usize::BITS
-        invariant
-            start <= i <= usize::BITS,
-            forall|j: usize| start as usize <= j < i ==> !nth_bit!(b, j),
-        decreases (usize::BITS - i) as int
-    {
-        if nth_bit_macro!(b, i as usize) {
-            proof {
-                assert(nth_bit!(b, i as usize));
-            }
-            return i;
+    let masked = b & (usize::MAX << start);
+    let r = masked.trailing_zeros();
+    proof {
+        assert(usize::BITS == 64) by (compute);
+        axiom_u64_trailing_zeros(masked as u64);
+        if r < 64 {
+            assert(start <= r && (0x1usize & (b >> (r as usize))) == 1usize) by (bit_vector)
+                requires
+                    masked == (b & (usize::MAX << start)),
+                    ((masked as u64) >> (r as u64)) & 1u64 == 1u64,
+                    start < 64,
+                    r < 64;
+        } else {
+            assert forall|i: usize| start as usize <= i < usize::BITS implies !nth_bit!(b, i) by {
+                assert((0x1usize & (b >> i)) != 1usize) by (bit_vector)
+                    requires
+                        masked == (b & (usize::MAX << start)),
+                        masked as u64 == 0u64,
+                        start as usize <= i < 64;
+            };
         }
-        i = i + 1;
     }
-    i
+    r
 }
 
 // mask with start..usize::BITS bits set
