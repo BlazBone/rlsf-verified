@@ -41,6 +41,7 @@ pub exec const SIZE_SIZE_MASK: usize =  !((1 << GRANULARITY.trailing_zeros()) - 
 impl<'pool, const FLLEN: usize, const SLLEN: usize> Tlsf<'pool, FLLEN, SLLEN> {
     // workaround: verus doesn't support constants definitions in impl.
     //const SLI: u32 = SLLEN.trailing_zeros();
+    #[inline(always)]
     #[verifier::when_used_as_spec(sli_spec_usize)]
     pub const fn sli() -> (r: u32)
         requires Self::parameter_validity()
@@ -97,6 +98,7 @@ impl<'pool, const FLLEN: usize, const SLLEN: usize> Tlsf<'pool, FLLEN, SLLEN> {
         }
     }
 
+    #[inline(always)]
     #[verifier::when_used_as_spec(granularity_log2_spec_usize)]
     pub const fn granularity_log2() -> (r: u32)
         requires

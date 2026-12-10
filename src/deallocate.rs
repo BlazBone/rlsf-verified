@@ -611,14 +611,11 @@ impl<'pool, const FLLEN: usize, const SLLEN: usize> Tlsf<'pool, FLLEN, SLLEN> {
             assert((block@.addr as int) % (GRANULARITY as int) == 0);
         }
 
-        // Extract block_perm, read its prev_phys, write new header
+        // Extract block_perm, write new size (prev_phys_block unchanged)
         let tracked mut block_perm2 =
             self.all_blocks.perms.borrow_mut().tracked_remove(block);
-        let final_prev_phys = ptr_ref(block, Tracked(&block_perm2.points_to)).prev_phys_block;
-        ptr_mut_write(block, Tracked(&mut block_perm2.points_to), BlockHdr {
-            size,
-            prev_phys_block: final_prev_phys,
-        });
+        let ghost final_prev_phys = block_perm2.points_to.value().prev_phys_block;
+        set_block_size(block, Tracked(&mut block_perm2.points_to), size);
 
         // Extract new_next_phys_block perm, update its prev_phys_block to point to block
         // After removing block from perms, nnpb entry is still there (block != nnpb)
@@ -630,14 +627,8 @@ impl<'pool, const FLLEN: usize, const SLLEN: usize> Tlsf<'pool, FLLEN, SLLEN> {
         }
         let tracked mut nnpb_perm =
             self.all_blocks.perms.borrow_mut().tracked_remove(new_next_phys_block);
-        let nnpb_size = ptr_ref(new_next_phys_block,
-            Tracked(&nnpb_perm.points_to)).size;
-        ptr_mut_write(new_next_phys_block,
-            Tracked(&mut nnpb_perm.points_to),
-            BlockHdr {
-                size: nnpb_size,
-                prev_phys_block: block
-            });
+        let ghost nnpb_size = nnpb_perm.points_to.value().size;
+        set_block_prev_phys(new_next_phys_block, Tracked(&mut nnpb_perm.points_to), block);
 
         // Re-insert nnpb_perm only (block_perm2 stays out for free_link_perm reconstruction)
         proof {
@@ -796,8 +787,10 @@ impl<'pool, const FLLEN: usize, const SLLEN: usize> Tlsf<'pool, FLLEN, SLLEN> {
         }
 
         // Absorb next block if coalesced with next (both Case A and B)
-        // Establish freelink addr for next block (exec needed for closed get_freelink_ptr_spec)
-        let next_freelink = get_freelink_ptr(next_phys_block);
+        let ghost next_freelink = get_freelink_ptr_spec(next_phys_block);
+        proof {
+            lemma_get_freelink_ptr_spec(next_phys_block);
+        }
         if (next_phys_block_size_and_flags & SIZE_USED) == 0 {
             proof {
                 // next_phys_block is still in perms
@@ -2665,9 +2658,8 @@ impl<'pool, const FLLEN: usize, const SLLEN: usize> Tlsf<'pool, FLLEN, SLLEN> {
                 self.lemma_wf_dealloc_implies_unaligned(tok);
             }
             let ghost old_ab = self.all_blocks;
-            let is_exposed = expose_provenance(ptr);
-            let block_addr = ptr as usize - (GRANULARITY / 2);
-            let block: *mut UsedBlockHdr = with_exposed_provenance(block_addr, is_exposed);
+            let block: *mut UsedBlockHdr =
+                ptr.with_addr(ptr.addr() - (GRANULARITY / 2)) as *mut UsedBlockHdr;
             proof {
                 // block == block_ptr
                 assert(block == block_ptr) by {

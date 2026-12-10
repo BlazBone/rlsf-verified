@@ -863,12 +863,10 @@ use crate::*;
                 broadcast use VERUS_layout_of_BlockHdr;
                 assert(size_of::<BlockHdr>() as int <= GRANULARITY as int);
             }
-            let idx = match Self::map_floor(size) {
-                Some(v) => v,
-                None => unsafe { core::hint::unreachable_unchecked() },
-            };
+            let ghost idx = Self::map_floor_spec(size);
             // Prove membership: node is in shadow_freelist@.m[idx]
             proof {
+                Self::lemma_map_floor_spec_range_contains(size);
                 // Step 1: free block → in shadow_freelist (some bucket)
                 // We have free_blocks_in_freelist_except(exceptions) and node is free.
                 // node is not in exceptions (it was not yet unlinked, exceptions tracks already-unlinked blocks)
@@ -977,11 +975,7 @@ use crate::*;
                     assert(next_link_perm.is_init());
                 }
                 {
-                    let n = ptr_ref(next_link, Tracked(&next_link_perm)).next_free;
-                    ptr_mut_write(next_link, Tracked(&mut next_link_perm), FreeLink {
-                        next_free: n,
-                        prev_free: ptr_ref(link, Tracked(&link_perm)).prev_free,
-                    });
+                    set_freelink_prev_free(next_link, Tracked(&mut next_link_perm), prev_free);
                 }
                 proof {
                     self.all_blocks.perms.borrow_mut().tracked_insert(next_free, BlockPerm {
@@ -1040,11 +1034,7 @@ use crate::*;
                     assert(prev_link_perm.is_init());
                 }
                 {
-                    let p = ptr_ref(prev_link, Tracked(&prev_link_perm)).prev_free;
-                    ptr_mut_write(prev_link, Tracked(&mut prev_link_perm), FreeLink {
-                        next_free: ptr_ref(link, Tracked(&link_perm)).next_free,
-                        prev_free: p,
-                    });
+                    set_freelink_next_free(prev_link, Tracked(&mut prev_link_perm), next_free);
                 }
                 proof {
                     self.all_blocks.perms.borrow_mut().tracked_insert(prev_free, BlockPerm {
@@ -1056,10 +1046,17 @@ use crate::*;
                     });
                 }
             } else {
-                self.set_freelist(idx, next_free);
+                let idx_exec = match Self::map_floor(size) {
+                    Some(v) => v,
+                    None => unsafe { core::hint::unreachable_unchecked() },
+                };
+                proof {
+                    assert(idx_exec == idx);
+                }
+                self.set_freelist(idx_exec, next_free);
 
                 if next_free == null_bhdr() {
-                    self.clear_bit_for_sl(idx);
+                    self.clear_bit_for_sl(idx_exec);
                 }
             }
 
@@ -1495,8 +1492,8 @@ use crate::*;
             let tracked node_blk = self.all_blocks.perms.borrow_mut().tracked_remove(node);
             let tracked node_fl_pt = node_blk.free_link_perm.tracked_unwrap();
 
-            if self.first_free[idx.0][idx.1] != null_bhdr() {
-                let first_free = self.first_free[idx.0][idx.1];
+            let first_free = self.get_freelist(idx);
+            if first_free != null_bhdr() {
 
                 assert(old(self).shadow_freelist@.m[idx].len() > 0) by {
                     reveal(AllBlocks::ptr_is_null);
@@ -1533,16 +1530,8 @@ use crate::*;
                 assert(get_freelink_ptr_spec(first_free) == first_free_fl_pt.ptr());
                 {
                     #[cfg(feature = "rdpmc-bench")]
-                    perf_probe::begin(perf_probe::ProbeSlot::FirstFreeRead);
-                    let n = ptr_ref(first_free_link, Tracked(&first_free_fl_pt)).next_free;
-                    #[cfg(feature = "rdpmc-bench")]
-                    perf_probe::end(perf_probe::ProbeSlot::FirstFreeRead);
-                    #[cfg(feature = "rdpmc-bench")]
                     perf_probe::begin(perf_probe::ProbeSlot::FirstFreeWrite);
-                    ptr_mut_write(first_free_link, Tracked(&mut first_free_fl_pt), FreeLink {
-                        next_free: n,
-                        prev_free: node
-                    });
+                    set_freelink_prev_free(first_free_link, Tracked(&mut first_free_fl_pt), node);
                     #[cfg(feature = "rdpmc-bench")]
                     perf_probe::end(perf_probe::ProbeSlot::FirstFreeWrite);
                 }
@@ -1957,6 +1946,19 @@ use crate::*;
             perf_probe::end(perf_probe::ProbeSlot::Whole);
         }
 
+        #[inline(always)]
+        #[verifier::external_body]
+        pub(crate) fn get_freelist(
+            &self,
+            idx: BlockIndex<FLLEN, SLLEN>,
+        ) -> (r: *mut BlockHdr)
+            requires idx.wf()
+            ensures r == self.first_free[idx.0 as int][idx.1 as int]
+        {
+            unsafe { *self.first_free.get_unchecked(idx.0).get_unchecked(idx.1) }
+        }
+
+        #[inline(always)]
         #[verifier::external_body]
         pub(crate) fn set_freelist(
             &mut self,
@@ -1974,7 +1976,7 @@ use crate::*;
                 self.sl_bitmap == old(self).sl_bitmap,
                 self.fl_bitmap == old(self).fl_bitmap,
         {
-            self.first_free[idx.0][idx.1] = e;
+            unsafe { *self.first_free.get_unchecked_mut(idx.0).get_unchecked_mut(idx.1) = e; }
         }
 
 

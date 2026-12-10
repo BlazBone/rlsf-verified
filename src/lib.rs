@@ -527,12 +527,7 @@ pub unsafe fn round_up(ptr: *mut u8, align: usize) -> (r: *mut u8)
         r as usize % align == 0,
         r@.provenance == ptr@.provenance,
 {
-    let prov = expose_provenance(ptr);
-    with_exposed_provenance(
-        (ptr as usize).wrapping_add(align - 1) & !(align as usize - 1),
-        prov)
-
-    //ptr.map_addr(|addr| addr.wrapping_add(align - 1) & !(align - 1))
+    ptr.with_addr(ptr.addr().wrapping_add(align - 1) & !(align - 1))
 }
 
 #[macro_export]

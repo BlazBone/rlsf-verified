@@ -1365,22 +1365,51 @@ pub fn bit_scan_forward(b: usize, start: u32) -> (r: u32)
         r < usize::BITS ==> nth_bit!(b, r as usize),
         r == usize::BITS ==> forall|i: usize| start as usize <= i < usize::BITS ==> !nth_bit!(b, i),
 {
-    let mut i = start;
-    while i < usize::BITS
-        invariant
-            start <= i <= usize::BITS,
-            forall|j: usize| start as usize <= j < i ==> !nth_bit!(b, j),
-        decreases (usize::BITS - i) as int
-    {
-        if nth_bit_macro!(b, i as usize) {
-            proof {
-                assert(nth_bit!(b, i as usize));
-            }
-            return i;
+    let masked = b & (usize::MAX << start);
+    let r = masked.trailing_zeros();
+    proof {
+        assert(usize::BITS == 64) by (compute);
+        let m64 = masked as u64;
+        let b64 = b as u64;
+        let s64 = start as u64;
+        assert(m64 == (b64 & (u64::MAX << s64))) by (bit_vector)
+            requires
+                masked == (b & (usize::MAX << start)),
+                start < 64,
+                m64 == masked as u64,
+                b64 == b as u64,
+                s64 == start as u64;
+        axiom_u64_trailing_zeros(m64);
+        assert(r == u64_trailing_zeros(m64) as u32);
+        assert(r <= 64);
+        if r < 64 {
+            let r64 = r as u64;
+            assert((m64 >> r64) & 1u64 == 1u64);
+            assert(s64 <= r64 && (0x1usize & (b >> (r as usize))) == 1usize) by (bit_vector)
+                requires
+                    m64 == (b64 & (u64::MAX << s64)),
+                    (m64 >> r64) & 1u64 == 1u64,
+                    s64 < 64,
+                    r64 < 64,
+                    b64 == b as u64,
+                    r64 == r as u64;
+        } else {
+            assert(r == 64);
+            assert(m64 == 0u64);
+            assert forall|i: usize| start as usize <= i < usize::BITS implies !nth_bit!(b, i) by {
+                let i64 = i as u64;
+                assert((0x1usize & (b >> i)) != 1usize) by (bit_vector)
+                    requires
+                        m64 == (b64 & (u64::MAX << s64)),
+                        m64 == 0u64,
+                        s64 <= i64,
+                        i64 < 64,
+                        b64 == b as u64,
+                        i64 == i as u64;
+            };
         }
-        i = i + 1;
     }
-    i
+    r
 }
 
 // mask with start..usize::BITS bits set

@@ -172,7 +172,7 @@ impl<'pool, const FLLEN: usize, const SLLEN: usize> Tlsf<'pool, FLLEN, SLLEN> {
 
             // Get a free block: `block`
             //let first_free = self.first_free[fl][sl].unwrap();
-            let block = self.first_free[fl][sl]; // ==> null i.e. bimap outdated
+            let block = self.get_freelist(idx); // ==> null i.e. bimap outdated
             let ghost block_id = self.all_blocks.get_ptr_internal_index(block);
             proof {
                 self.wf_index_in_freelist(idx);
@@ -281,7 +281,7 @@ impl<'pool, const FLLEN: usize, const SLLEN: usize> Tlsf<'pool, FLLEN, SLLEN> {
                 };
             }
 
-            let mut next_next_free_candidate = null_bhdr();
+            let ghost mut next_next_free_candidate: *mut BlockHdr = arbitrary();
             if next_free_candidate != null_bhdr() {
                 let next_free = next_free_candidate;
                 proof {
@@ -306,14 +306,10 @@ impl<'pool, const FLLEN: usize, const SLLEN: usize> Tlsf<'pool, FLLEN, SLLEN> {
 
                 let next_free_link = get_freelink_ptr(next_free);
                 let tracked mut next_free_link_perm = new_head_perm.free_link_perm.tracked_unwrap();
-                next_next_free_candidate = ptr_ref(next_free_link, Tracked(&next_free_link_perm)).next_free;
-                ptr_mut_write(next_free_link,
-                    Tracked(&mut next_free_link_perm),
-                    FreeLink {
-                        next_free: next_next_free_candidate,
-                        prev_free: null_bhdr(),
-                    },
-                    );
+                proof {
+                    next_next_free_candidate = next_free_link_perm.value().next_free;
+                }
+                set_freelink_prev_free(next_free_link, Tracked(&mut next_free_link_perm), null_bhdr());
                 proof {
                     self.all_blocks.perms.borrow_mut().tracked_insert(next_free, BlockPerm {
                         points_to: new_head_perm.points_to,
@@ -362,7 +358,7 @@ impl<'pool, const FLLEN: usize, const SLLEN: usize> Tlsf<'pool, FLLEN, SLLEN> {
 
             //// Decide the starting address of the payload
             let unaligned_ptr =
-                with_exposed_provenance((block as usize).wrapping_add(size_of::<UsedBlockHdr>()), block_prov);
+                block.with_addr(block.addr().wrapping_add(size_of::<UsedBlockHdr>())) as *mut u8;
             let ptr = round_up(unaligned_ptr, align);
 
             #[cfg(feature = "std")]
@@ -577,12 +573,7 @@ impl<'pool, const FLLEN: usize, const SLLEN: usize> Tlsf<'pool, FLLEN, SLLEN> {
                 {
                     //// Turn `block` into a used memory block and initialize the used block
                     //// header. `prev_phys_block` is already set.
-                    let prev_phys_block = ptr_ref(block, Tracked(&new_block_perm.points_to)).prev_phys_block;
-                    ptr_mut_write(block, Tracked(&mut new_block_perm.points_to),
-                    BlockHdr {
-                        size: new_size | SIZE_USED,
-                        prev_phys_block
-                    });
+                    set_block_size(block, Tracked(&mut new_block_perm.points_to), new_size | SIZE_USED);
                 }
                 proof {
                     assert(new_size % GRANULARITY == 0) by {
@@ -597,7 +588,10 @@ impl<'pool, const FLLEN: usize, const SLLEN: usize> Tlsf<'pool, FLLEN, SLLEN> {
                     assert(!(new_block_perm.points_to.value().is_free()));
                 }
                 {
-                    let freelink = get_freelink_ptr(block);
+                    let ghost freelink = get_freelink_ptr_spec(block);
+                    proof {
+                        lemma_get_freelink_ptr_spec(block);
+                    }
                     let tracked mut freelink_perm = new_block_perm.free_link_perm.tracked_unwrap();
                     proof {
                         freelink_perm.leak_contents();
@@ -661,7 +655,7 @@ impl<'pool, const FLLEN: usize, const SLLEN: usize> Tlsf<'pool, FLLEN, SLLEN> {
                 let bhdr_size = size_of::<BlockHdr>();
                 let freelink_size = size_of::<FreeLink>();
                 let new_free_block: *mut BlockHdr =
-                    with_exposed_provenance(block as usize + new_size, block_prov);
+                    block.with_addr(block.addr() + new_size);
                 proof {
                     // new_free_block overflow bound for get_freelink_ptr:
                     // new_free_block@.addr = block + new_size, block + block_size < usize::MAX
@@ -734,7 +728,10 @@ impl<'pool, const FLLEN: usize, const SLLEN: usize> Tlsf<'pool, FLLEN, SLLEN> {
                     };
                 }
                 {
-                    let freelink = get_freelink_ptr(block);
+                    let ghost freelink = get_freelink_ptr_spec(block);
+                    proof {
+                        lemma_get_freelink_ptr_spec(block);
+                    }
                     let tracked mut freelink_perm = new_block_perm.free_link_perm.tracked_unwrap();
                     proof {
                         freelink_perm.leak_contents();
@@ -810,19 +807,9 @@ impl<'pool, const FLLEN: usize, const SLLEN: usize> Tlsf<'pool, FLLEN, SLLEN> {
                 {
                     //// Turn `block` into a used memory block and initialize the used block
                     //// header. `prev_phys_block` is already set.
-                    let prev_phys_block = ptr_ref(block, Tracked(&new_block_perm.points_to)).prev_phys_block;
-                    ptr_mut_write(block, Tracked(&mut new_block_perm.points_to),
-                    BlockHdr {
-                        size: new_size | SIZE_USED,
-                        prev_phys_block
-                    });
+                    set_block_size(block, Tracked(&mut new_block_perm.points_to), new_size | SIZE_USED);
                 }
-                let next_size = ptr_ref(next_phys_block, Tracked(&next_phys_block_perm.points_to)).size;
-                ptr_mut_write(next_phys_block, Tracked(&mut next_phys_block_perm.points_to),
-                    BlockHdr {
-                        size: next_size,
-                        prev_phys_block: new_free_block
-                    });
+                set_block_prev_phys(next_phys_block, Tracked(&mut next_phys_block_perm.points_to), new_free_block);
 
                 // Create the new free block header
                 ptr_mut_write(new_free_block, Tracked(&mut new_free_block_perm.points_to),
@@ -3259,7 +3246,13 @@ impl<'pool, const FLLEN: usize, const SLLEN: usize> Tlsf<'pool, FLLEN, SLLEN> {
                     &&& (exists|s: int| s >= size as int && #[trigger] pt@.is_range(p as usize as int, s))
                     &&& p.addr() % align == 0
                     &&& self.is_root_provenance(p)
-                }));
+                })) by {
+                    if let Some((p, pt, tk)) = r {
+                        assert(p == ptr);
+                        assert(pt@ == ret_mem);
+                        assert(tk@ == dealloc_tok);
+                    }
+                };
             }
             r
         }

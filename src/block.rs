@@ -65,9 +65,7 @@ verus! {
 
             // Safety: Since `self.size & SIZE_SENTINEL` is not lying, the
             //         next block should exist at a non-null location.
-            let prov = expose_provenance(block);
-            let r = with_exposed_provenance((block as usize) + masked_size, prov);
-            r
+            block.with_addr(block.addr() + masked_size)
         }
     }
 
@@ -122,11 +120,7 @@ verus! {
                 ptr@.addr >= core::mem::size_of::<Self>() as int
                     ==> r@.addr == ptr@.addr - core::mem::size_of::<Self>() as int,
         {
-            let Tracked(is_exposed) = expose_provenance(ptr);
-            let ptr = with_exposed_provenance(
-                (ptr as usize).wrapping_sub(core::mem::size_of::<Self>()),
-                Tracked(is_exposed));
-            ptr
+            ptr.with_addr(ptr.addr().wrapping_sub(core::mem::size_of::<Self>())) as *mut Self
         }
     }
 
@@ -138,6 +132,15 @@ verus! {
         }) as *mut _
     }
 
+    pub proof fn lemma_get_freelink_ptr_spec(ptr: *mut BlockHdr)
+        requires
+            (ptr as usize as int) + (size_of::<BlockHdr>() as int) <= usize::MAX as int,
+        ensures
+            get_freelink_ptr_spec(ptr)@.provenance == ptr@.provenance,
+            get_freelink_ptr_spec(ptr) as usize == ptr as usize + size_of::<BlockHdr>(),
+    {
+    }
+
     #[inline(always)]
     pub fn get_freelink_ptr(ptr: *mut BlockHdr) -> (r: *mut FreeLink)
         requires
@@ -147,8 +150,103 @@ verus! {
             r@.provenance == ptr@.provenance,
             r as usize == ptr as usize + size_of::<BlockHdr>(),
     {
-        let prov = expose_provenance(ptr);
-        with_exposed_provenance(ptr as usize + size_of::<BlockHdr>(), prov)
+        ptr.with_addr(ptr.addr() + size_of::<BlockHdr>()) as *mut FreeLink
+    }
+
+    #[inline(always)]
+    #[verifier::external_body]
+    pub(crate) fn set_block_size(
+        ptr: *mut BlockHdr,
+        Tracked(perm): Tracked<&mut PointsTo<BlockHdr>>,
+        size: usize,
+    )
+        requires
+            old(perm).ptr() == ptr,
+            old(perm).is_init(),
+        ensures
+            perm.ptr() == ptr,
+            perm.opt_value() == MemContents::Init(BlockHdr {
+                size,
+                prev_phys_block: old(perm).value().prev_phys_block,
+            }),
+        opens_invariants none
+        no_unwind
+    {
+        unsafe {
+            (*ptr).size = size;
+        }
+    }
+
+    #[inline(always)]
+    #[verifier::external_body]
+    pub(crate) fn set_block_prev_phys(
+        ptr: *mut BlockHdr,
+        Tracked(perm): Tracked<&mut PointsTo<BlockHdr>>,
+        prev_phys_block: *mut BlockHdr,
+    )
+        requires
+            old(perm).ptr() == ptr,
+            old(perm).is_init(),
+        ensures
+            perm.ptr() == ptr,
+            perm.opt_value() == MemContents::Init(BlockHdr {
+                size: old(perm).value().size,
+                prev_phys_block,
+            }),
+        opens_invariants none
+        no_unwind
+    {
+        unsafe {
+            (*ptr).prev_phys_block = prev_phys_block;
+        }
+    }
+
+    #[inline(always)]
+    #[verifier::external_body]
+    pub(crate) fn set_freelink_next_free(
+        ptr: *mut FreeLink,
+        Tracked(perm): Tracked<&mut PointsTo<FreeLink>>,
+        next_free: *mut BlockHdr,
+    )
+        requires
+            old(perm).ptr() == ptr,
+            old(perm).is_init(),
+        ensures
+            perm.ptr() == ptr,
+            perm.opt_value() == MemContents::Init(FreeLink {
+                next_free,
+                prev_free: old(perm).value().prev_free,
+            }),
+        opens_invariants none
+        no_unwind
+    {
+        unsafe {
+            (*ptr).next_free = next_free;
+        }
+    }
+
+    #[inline(always)]
+    #[verifier::external_body]
+    pub(crate) fn set_freelink_prev_free(
+        ptr: *mut FreeLink,
+        Tracked(perm): Tracked<&mut PointsTo<FreeLink>>,
+        prev_free: *mut BlockHdr,
+    )
+        requires
+            old(perm).ptr() == ptr,
+            old(perm).is_init(),
+        ensures
+            perm.ptr() == ptr,
+            perm.opt_value() == MemContents::Init(FreeLink {
+                next_free: old(perm).value().next_free,
+                prev_free,
+            }),
+        opens_invariants none
+        no_unwind
+    {
+        unsafe {
+            (*ptr).prev_free = prev_free;
+        }
     }
 
     pub(crate) const fn null_bhdr() -> (r: *mut BlockHdr)

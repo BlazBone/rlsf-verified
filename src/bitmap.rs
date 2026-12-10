@@ -15,6 +15,34 @@ use crate::block_index::BlockIndex;
 impl<'pool, const FLLEN: usize, const SLLEN: usize> Tlsf<'pool, FLLEN, SLLEN> {
 
     #[inline(always)]
+    #[verifier::external_body]
+    pub(crate) fn get_sl_bitmap(&self, fl: usize) -> (r: usize)
+        requires fl < FLLEN
+        ensures r == self.sl_bitmap[fl as int]
+    {
+        unsafe { *self.sl_bitmap.get_unchecked(fl) }
+    }
+
+    #[inline(always)]
+    #[verifier::external_body]
+    pub(crate) fn set_sl_bitmap(&mut self, fl: usize, val: usize)
+        requires fl < FLLEN
+        ensures
+            self.sl_bitmap[fl as int] == val,
+            forall|f: int| 0 <= f < FLLEN && f != fl as int ==>
+                self.sl_bitmap[f] == old(self).sl_bitmap[f],
+            self.fl_bitmap == old(self).fl_bitmap,
+            self.first_free == old(self).first_free,
+            self.shadow_freelist == old(self).shadow_freelist,
+            self.all_blocks == old(self).all_blocks,
+            self.user_block_map == old(self).user_block_map,
+            self.valid_range == old(self).valid_range,
+            self.root_provenances == old(self).root_provenances,
+    {
+        unsafe { *self.sl_bitmap.get_unchecked_mut(fl) = val; }
+    }
+
+    #[inline(always)]
     pub fn set_bit_for_index(&mut self, idx: BlockIndex<FLLEN, SLLEN>)
         requires Self::parameter_validity(), idx.wf(), old(self).bitmap_wf()
         ensures
@@ -58,10 +86,8 @@ impl<'pool, const FLLEN: usize, const SLLEN: usize> Tlsf<'pool, FLLEN, SLLEN> {
             assert(sl < usize::BITS as usize);
         }
         self.fl_bitmap = self.fl_bitmap | (1usize << fl);
-        // TODO: Confirm that this workaround not needed anymore
-        //let tmp = self.sl_bitmap[fl] | (1usize << sl);
-        //self.sl_bitmap.set(fl, tmp);
-        self.sl_bitmap[fl] = self.sl_bitmap[fl] | (1usize << sl);
+        let new_sl = self.get_sl_bitmap(fl) | (1usize << sl);
+        self.set_sl_bitmap(fl, new_sl);
         proof {
             assert(nth_bit!(self.fl_bitmap, fl)) by {
                 lemma_bitmap_or(old(self).fl_bitmap, fl);
@@ -256,8 +282,9 @@ impl<'pool, const FLLEN: usize, const SLLEN: usize> Tlsf<'pool, FLLEN, SLLEN> {
             assert(fl < usize::BITS as usize);
             assert(sl < usize::BITS as usize);
         }
-        self.sl_bitmap[fl] = self.sl_bitmap[fl] & !(1usize << sl);
-        if self.sl_bitmap[fl] == 0 && fl < usize::BITS as usize {
+        let new_sl = self.get_sl_bitmap(fl) & !(1usize << sl);
+        self.set_sl_bitmap(fl, new_sl);
+        if new_sl == 0 {
             self.fl_bitmap = self.fl_bitmap & !(1usize << fl);
         }
         proof {

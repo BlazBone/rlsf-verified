@@ -18,6 +18,7 @@ use vstd::std_specs::bits::u64_trailing_zeros;
 
 impl<'pool, const FLLEN: usize, const SLLEN: usize> Tlsf<'pool, FLLEN, SLLEN> {
 
+    #[inline(always)]
     pub fn map_ceil(size: usize) -> (r: Option<BlockIndex<FLLEN, SLLEN>>)
         requires
             size >= GRANULARITY,

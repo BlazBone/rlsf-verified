@@ -170,13 +170,13 @@ checksum = "7dd6e30e90baa6f72411720665d41d89b9a3d039dc45b8faea1ddd07f617f6af"
 
 [[package]]
 name = "verus_builtin"
-version = "0.0.0-2025-12-14-0054"
-source = "git+https://github.com/verus-lang/verus.git#69ec122dd66fc11276a92fd480d0e4337455dc42"
+version = "0.0.0-2026-03-01-0109"
+source = "git+https://github.com/verus-lang/verus.git?rev=e97969ef173a7165673ffbb48738c4a1b975daeb#e97969ef173a7165673ffbb48738c4a1b975daeb"
 
 [[package]]
 name = "verus_builtin_macros"
-version = "0.0.0-2025-12-07-0054"
-source = "git+https://github.com/verus-lang/verus.git#69ec122dd66fc11276a92fd480d0e4337455dc42"
+version = "0.0.0-2026-03-01-0109"
+source = "git+https://github.com/verus-lang/verus.git?rev=e97969ef173a7165673ffbb48738c4a1b975daeb#e97969ef173a7165673ffbb48738c4a1b975daeb"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -188,8 +188,8 @@ dependencies = [
 
 [[package]]
 name = "verus_prettyplease"
-version = "0.0.0-2025-11-16-0050"
-source = "git+https://github.com/verus-lang/verus.git#69ec122dd66fc11276a92fd480d0e4337455dc42"
+version = "0.0.0-2026-02-24-1505"
+source = "git+https://github.com/verus-lang/verus.git?rev=e97969ef173a7165673ffbb48738c4a1b975daeb#e97969ef173a7165673ffbb48738c4a1b975daeb"
 dependencies = [
  "proc-macro2",
  "verus_syn",
@@ -197,8 +197,8 @@ dependencies = [
 
 [[package]]
 name = "verus_state_machines_macros"
-version = "0.0.0-2025-11-23-0053"
-source = "git+https://github.com/verus-lang/verus.git#69ec122dd66fc11276a92fd480d0e4337455dc42"
+version = "0.0.0-2026-03-01-0109"
+source = "git+https://github.com/verus-lang/verus.git?rev=e97969ef173a7165673ffbb48738c4a1b975daeb#e97969ef173a7165673ffbb48738c4a1b975daeb"
 dependencies = [
  "indexmap",
  "proc-macro2",
@@ -208,8 +208,8 @@ dependencies = [
 
 [[package]]
 name = "verus_syn"
-version = "0.0.0-2025-11-16-0050"
-source = "git+https://github.com/verus-lang/verus.git#69ec122dd66fc11276a92fd480d0e4337455dc42"
+version = "0.0.0-2026-02-24-1505"
+source = "git+https://github.com/verus-lang/verus.git?rev=e97969ef173a7165673ffbb48738c4a1b975daeb#e97969ef173a7165673ffbb48738c4a1b975daeb"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -218,8 +218,8 @@ dependencies = [
 
 [[package]]
 name = "vstd"
-version = "0.0.0-2025-12-14-0054"
-source = "git+https://github.com/verus-lang/verus.git#69ec122dd66fc11276a92fd480d0e4337455dc42"
+version = "0.0.0-2026-03-01-0109"
+source = "git+https://github.com/verus-lang/verus.git?rev=e97969ef173a7165673ffbb48738c4a1b975daeb#e97969ef173a7165673ffbb48738c4a1b975daeb"
 dependencies = [
  "verus_builtin",
  "verus_builtin_macros",

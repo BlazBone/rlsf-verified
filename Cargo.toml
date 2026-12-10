@@ -5,7 +5,7 @@ edition = "2018" #"2024"
 license = "MIT"
 
 [dependencies]
-vstd = { git = "https://github.com/verus-lang/verus.git" }
+vstd = { git = "https://github.com/verus-lang/verus.git", rev = "e97969ef173a7165673ffbb48738c4a1b975daeb" }
 perf_probe = { path = "perf_probe", optional = true }
 
 [features]

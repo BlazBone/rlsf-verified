@@ -44,7 +44,7 @@ impl<'pool, const FLLEN: usize, const SLLEN: usize> Tlsf<'pool, FLLEN, SLLEN> {
 
         // Search in range `(fl, sl..SLLEN)`
         let sl_start = sl;
-        let sl_row = self.sl_bitmap[fl];
+        let sl_row = self.get_sl_bitmap(fl);
         sl = bit_scan_forward(sl_row, sl_start as u32) as usize;
         if sl < SLLEN {
             let new_idx = BlockIndex::<FLLEN, SLLEN>(fl, sl);
@@ -98,7 +98,7 @@ impl<'pool, const FLLEN: usize, const SLLEN: usize> Tlsf<'pool, FLLEN, SLLEN> {
         let fl_bits = self.fl_bitmap;
         fl = bit_scan_forward(fl_bits, fl_start as u32) as usize;
         if fl < FLLEN {
-            let sl_row = self.sl_bitmap[fl];
+            let sl_row = self.get_sl_bitmap(fl);
             sl = sl_row.trailing_zeros() as usize;
             proof {
                 assert(fl_start <= fl);
