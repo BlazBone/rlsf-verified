@@ -7,6 +7,10 @@ jobs:
   bench:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [1, 2, 3, 4, 5]
     steps:
       - name: Machine info
         run: |
@@ -18,11 +22,14 @@ jobs:
           path: fix
           fetch-depth: 0
       - uses: dtolnay/rust-toolchain@stable
-      - name: Baseline worktree at a973020
+      - name: Baseline worktree at a973020 (+ usize-bitmap control copy)
         run: |
           cd fix
           git cat-file -e a973020^{commit} 2>/dev/null || git fetch https://github.com/unsoundsystem/rlsf-verified
           git worktree add ../base a973020
+          git worktree add ../base64 a973020 --detach
+          sed -i "s/Tlsf<'_, u16, u16, FLLEN, SLLEN>/Tlsf<'_, usize, usize, FLLEN, SLLEN>/g" ../base64/benches/src/common.rs
+          grep -c "usize, usize, FLLEN" ../base64/benches/src/common.rs
           git -C ../base log --oneline -1
           git log --oneline -1
       - name: Build base
@@ -31,22 +38,35 @@ jobs:
       - name: Build fix
         working-directory: fix/benches
         run: cargo build --release
-      - name: Instruction for trailing_zeros (fix vs base)
-        run: |
-          for d in base fix; do
-            echo "== $d alt64b-verified: tzcnt/bsf count"
-            objdump -d --no-show-raw-insn $d/benches/target/release/alt64b-verified | grep -cE '\s(tzcnt|bsf)\s' || true
-          done
-          echo "== base alt64b-original"
-          objdump -d --no-show-raw-insn base/benches/target/release/alt64b-original | grep -cE '\s(tzcnt|bsf)\s' || true
-          echo "== fix: functions containing tzcnt/bsf"
-          objdump -d --no-show-raw-insn -C fix/benches/target/release/alt64b-verified | awk '/^[0-9a-f]+ <.*>:$/{f=$0} /\s(tzcnt|bsf)\s/{print f" :: "$0}' | sort | uniq | head -40
+      - name: Build control (original rlsf, usize bitmaps)
+        continue-on-error: true
+        working-directory: base64/benches
+        run: cargo build --release --bins
       - name: Benchmark (7 rounds)
         run: |
-          cp fix/ci/bench.py bench.py
-          python3 bench.py 7 | tee bench_results_x86.txt
-          { echo '```'; uname -m; lscpu | grep 'Model name'; cat bench_results_x86.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p out
+          lscpu | grep 'Model name' | sed 's/.*: *//' > out/cpu.txt
+          python3 fix/ci/bench_ci.py 7 out/bench.json | tee out/table.txt
+          { echo '```'; cat out/cpu.txt; cat out/table.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: bench-results-x86
-          path: bench_results_x86.txt
+          name: bench-x86-run-${{ matrix.run }}
+          path: out/
+  aggregate:
+    needs: bench
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: arts
+          pattern: bench-x86-run-*
+      - name: Aggregate
+        run: |
+          python3 ci/aggregate.py arts | tee aggregate.txt
+          { echo '```'; cat aggregate.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bench-x86-aggregate
+          path: aggregate.txt
